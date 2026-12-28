@@ -1,0 +1,75 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-and-package:
+    name: test and package
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v4
+
+      - name: set up python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: check python syntax
+        run: python3 -m py_compile unlock_q1_bootloader.py
+
+      - name: run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: package release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+          else
+            VERSION="dev-${GITHUB_SHA:0:7}"
+          fi
+
+          STAGE="dist/qtelqone-bootloader-${VERSION}"
+          ARCHIVE="qtelqone-bootloader-${VERSION}.tar.gz"
+          mkdir -p "${STAGE}"
+          cp unlock_q1_bootloader.py seccfg_mtkclient.patch README.md "${STAGE}/"
+          chmod +x "${STAGE}/unlock_q1_bootloader.py"
+
+          (
+            cd "${STAGE}"
+            sha256sum unlock_q1_bootloader.py seccfg_mtkclient.patch README.md > SHA256SUMS.txt
+          )
+
+          tar -C dist -czf "dist/${ARCHIVE}" "qtelqone-bootloader-${VERSION}"
+          rm -rf "${STAGE}"
+
+          (
+            cd dist
+            sha256sum "${ARCHIVE}" > SHA256SUMS.txt
+          )
+
+          ls -la dist
+
+      - name: upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: qtelqone-bootloader-dist
+          path: dist/
+
+      - name: publish github release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
