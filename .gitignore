@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+backup/
+*.bin
+*.img
+.state
+dist/
+*.tar.gz
